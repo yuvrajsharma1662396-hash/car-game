@@ -1,0 +1,429 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VR Racing Simulator</title>
+<script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;font-family:Arial;background:#07111e}
+#hud{
+ position:fixed;top:12px;left:12px;z-index:10;
+ background:#07111ee8;color:white;padding:14px;
+ border:1px solid #38bdf8;border-radius:12px;
+ min-width:190px
+}
+#speed{font-size:30px;color:#38bdf8;font-weight:bold}
+#gear{font-size:25px;color:#facc15;font-weight:bold}
+#help{
+ position:fixed;bottom:12px;left:50%;
+ transform:translateX(-50%);z-index:10;
+ background:#07111ee8;color:white;padding:10px;
+ border-radius:10px;font-size:12px;text-align:center;
+ width:max-content;max-width:95%
+}
+</style>
+</head>
+
+<body>
+
+<div id="hud">
+ <div><span id="speed">0</span> KM/H</div>
+ <div>GEAR: <span id="gear">N</span></div>
+ <div>RPM: <span id="rpm">850</span></div>
+ <div>STATUS: <span id="status">READY</span></div>
+</div>
+
+<div id="help">
+ VR: Left Stick = Steering | Right Trigger = Accelerator |
+ Left Trigger = Brake | A = Gear Up | B = Gear Down
+ <br>
+ Keyboard: W/S = Drive/Brake | A/D = Steering | E/Q = Gear | R = Reset
+</div>
+
+<a-scene
+ renderer="antialias:true;colorManagement:true;shadowMapEnabled:true"
+ shadow="type:pcfsoft"
+ vr-mode-ui="enabled:true">
+
+ <a-sky color="#86b9e5"></a-sky>
+
+ <a-entity light="type:ambient;intensity:0.8"></a-entity>
+ <a-entity light="type:directional;intensity:2;castShadow:true"
+           position="-20 40 20"></a-entity>
+
+ <!-- Ground -->
+ <a-plane rotation="-90 0 0"
+          width="300" height="500"
+          color="#34733a"
+          roughness="1"></a-plane>
+
+ <!-- Racing road -->
+ <a-box position="0 0.04 0"
+        width="18" height="0.15" depth="400"
+        color="#242a32" roughness="0.9"
+        shadow="receive:true"></a-box>
+
+ <!-- Road markings -->
+ <a-entity id="road-lines"></a-entity>
+
+ <!-- Road barriers -->
+ <a-box position="-9.5 0.6 0"
+        width="0.5" height="1.2" depth="400"
+        color="#e63946"></a-box>
+ <a-box position="9.5 0.6 0"
+        width="0.5" height="1.2" depth="400"
+        color="#e63946"></a-box>
+
+ <!-- Environment -->
+ <a-entity id="trees"></a-entity>
+
+ <!-- Player car -->
+ <a-entity id="car" position="0 0 0" car-controller>
+
+   <!-- Body -->
+   <a-box position="0 0.65 0"
+          width="2.1" height="0.65" depth="4.2"
+          color="#e60025"
+          material="metalness:0.7;roughness:0.22"
+          shadow="cast:true"></a-box>
+
+   <!-- Cabin -->
+   <a-box position="0 1.15 -0.25"
+          width="1.7" height="0.65" depth="2"
+          color="#172b43"
+          material="metalness:0.6;roughness:0.15"
+          shadow="cast:true"></a-box>
+
+   <!-- Front lights -->
+   <a-box position="-0.7 0.68 2.12"
+          width="0.45" height="0.2" depth="0.08"
+          color="#ffffff"
+          material="emissive:#ffffff;emissiveIntensity:1"></a-box>
+
+   <a-box position="0.7 0.68 2.12"
+          width="0.45" height="0.2" depth="0.08"
+          color="#ffffff"
+          material="emissive:#ffffff;emissiveIntensity:1"></a-box>
+
+   <!-- Wheels -->
+   <a-cylinder id="fl" position="-1.12 0.42 1.35"
+       rotation="0 0 90" radius="0.42" height="0.32"
+       color="#111111"></a-cylinder>
+
+   <a-cylinder id="fr" position="1.12 0.42 1.35"
+       rotation="0 0 90" radius="0.42" height="0.32"
+       color="#111111"></a-cylinder>
+
+   <a-cylinder id="rl" position="-1.12 0.42 -1.35"
+       rotation="0 0 90" radius="0.42" height="0.32"
+       color="#111111"></a-cylinder>
+
+   <a-cylinder id="rr" position="1.12 0.42 -1.35"
+       rotation="0 0 90" radius="0.42" height="0.32"
+       color="#111111"></a-cylinder>
+
+   <!-- VR Camera: faces car's forward direction (+Z) -->
+   <a-entity position="0 1.45 -0.35">
+     <a-camera rotation="0 180 0"
+               look-controls="pointerLockEnabled:false"
+               wasd-controls="enabled:false">
+     </a-camera>
+   </a-entity>
+
+ </a-entity>
+
+</a-scene>
+
+<script>
+
+// Road markings
+const lines=document.getElementById("road-lines");
+
+for(let z=-195;z<200;z+=10){
+ const line=document.createElement("a-box");
+ line.setAttribute("position",`0 0.13 ${z}`);
+ line.setAttribute("width","0.18");
+ line.setAttribute("height","0.02");
+ line.setAttribute("depth","5");
+ line.setAttribute("color","#ffffff");
+ lines.appendChild(line);
+}
+
+// Trees
+const trees=document.getElementById("trees");
+
+for(let z=-190;z<200;z+=12){
+ for(let side of [-1,1]){
+  const tree=document.createElement("a-entity");
+  tree.setAttribute("position",`${side*(13+Math.random()*5)} 0 ${z}`);
+
+  const trunk=document.createElement("a-cylinder");
+  trunk.setAttribute("position","0 1.5 0");
+  trunk.setAttribute("radius","0.3");
+  trunk.setAttribute("height","3");
+  trunk.setAttribute("color","#69452e");
+
+  const leaves=document.createElement("a-cone");
+  leaves.setAttribute("position","0 3.8 0");
+  leaves.setAttribute("radius-bottom","1.7");
+  leaves.setAttribute("radius-top","0");
+  leaves.setAttribute("height","3");
+  leaves.setAttribute("color","#176b38");
+
+  tree.appendChild(trunk);
+  tree.appendChild(leaves);
+  trees.appendChild(tree);
+ }
+}
+
+// Racing controller
+AFRAME.registerComponent("car-controller",{
+
+ init:function(){
+
+  this.speed=0;
+  this.heading=0;
+  this.gear=0;
+  this.steer=0;
+
+  // R, N, 1, 2, 3, 4, 5, 6
+  this.gears=["R","N","1","2","3","4","5","6"];
+
+  // Maximum speed in m/s
+  this.maxSpeed=[-8,0,12,20,29,39,49,60];
+
+  // Acceleration in m/s²
+  this.acceleration=[10,0,15,13,11,9,7,6];
+
+  this.keys={};
+  this.lastShift=0;
+  this.lastA=false;
+  this.lastB=false;
+
+  window.addEventListener("keydown",e=>{
+   const k=e.key.toLowerCase();
+
+   if(!this.keys[k]){
+    if(k==="e")this.shift(1);
+    if(k==="q")this.shift(-1);
+    if(k==="r")this.reset();
+   }
+
+   this.keys[k]=true;
+  });
+
+  window.addEventListener("keyup",e=>{
+   this.keys[e.key.toLowerCase()]=false;
+  });
+
+ },
+
+ shift:function(amount){
+
+  this.gear=Math.max(0,Math.min(7,this.gear+amount));
+
+  document.getElementById("gear").textContent=
+    this.gears[this.gear];
+
+ },
+
+ reset:function(){
+
+  this.speed=0;
+  this.heading=0;
+  this.gear=1;
+
+  this.el.setAttribute("position","0 0 0");
+  this.el.setAttribute("rotation","0 0 0");
+
+  this.shift(0);
+
+ },
+
+ // Read both VR controllers
+ readVR:function(){
+
+  const input={
+   throttle:0,
+   brake:0,
+   steer:0,
+   up:false,
+   down:false
+  };
+
+  const scene=this.el.sceneEl;
+
+  if(!scene.is("vr-mode"))return input;
+
+  const session=scene.renderer.xr.getSession();
+
+  if(!session)return input;
+
+  for(const source of session.inputSources){
+
+   if(!source.gamepad)continue;
+
+   const gp=source.gamepad;
+   const buttons=gp.buttons;
+   const axes=gp.axes;
+
+   if(source.handedness==="right"){
+
+    input.throttle=buttons[0]?.value||0;
+
+    const a=!!buttons[4]?.pressed;
+    const b=!!buttons[5]?.pressed;
+
+    if(a&&!this.lastA)input.up=true;
+    if(b&&!this.lastB)input.down=true;
+
+    this.lastA=a;
+    this.lastB=b;
+
+   }
+
+   if(source.handedness==="left"){
+
+    input.brake=buttons[0]?.value||0;
+
+    // Thumbstick axes
+    input.steer=axes.length>=4?axes[2]:axes[0]||0;
+
+   }
+
+  }
+
+  return input;
+
+ },
+
+ tick:function(time,delta){
+
+  const dt=Math.min(delta/1000,0.04);
+  if(dt<=0)return;
+
+  const vr=this.readVR();
+
+  const keyboardThrottle=
+   this.keys["w"]||this.keys["arrowup"]?1:0;
+
+  const keyboardBrake=
+   this.keys["s"]||this.keys["arrowdown"]?1:0;
+
+  const keyboardSteer=
+   (this.keys["d"]||this.keys["arrowright"]?1:0)-
+   (this.keys["a"]||this.keys["arrowleft"]?1:0);
+
+  const throttle=Math.max(keyboardThrottle,vr.throttle);
+  const brake=Math.max(keyboardBrake,vr.brake);
+
+  const steerInput=vr.steer!==0?vr.steer:keyboardSteer;
+
+  // VR gear buttons
+  if(vr.up)this.shift(1);
+  if(vr.down)this.shift(-1);
+
+  // Gear system
+  const gearName=this.gears[this.gear];
+  const max=this.maxSpeed[this.gear];
+  const accel=this.acceleration[this.gear];
+
+  if(gearName==="N"){
+
+   this.speed*=Math.max(0,1-dt*0.8);
+
+  }else if(gearName==="R"){
+
+   if(throttle){
+    this.speed=Math.max(max,this.speed-accel*dt);
+   }else{
+    this.speed*=Math.max(0,1-dt*1.5);
+   }
+
+  }else{
+
+   if(throttle){
+
+    if(this.speed<max){
+     this.speed=Math.min(max,this.speed+accel*dt);
+    }
+
+   }else{
+    this.speed*=Math.max(0,1-dt*0.22);
+   }
+
+   if(brake){
+    this.speed*=Math.max(0,1-dt*3.5);
+   }
+
+  }
+
+  // Steering
+  this.steer+= (steerInput*28-this.steer)*Math.min(1,dt*8);
+
+  if(Math.abs(this.speed)>0.15){
+
+   const direction=this.speed>=0?1:-1;
+
+   this.heading+=
+    steerInput*65*dt*direction*
+    Math.min(1,Math.abs(this.speed)/5);
+
+  }
+
+  // Movement
+  const rad=THREE.MathUtils.degToRad(this.heading);
+
+  const pos=this.el.getAttribute("position");
+
+  const x=pos.x+Math.sin(rad)*this.speed*dt;
+  const z=pos.z+Math.cos(rad)*this.speed*dt;
+
+  // Keep car within road
+  const safeX=Math.max(-7.5,Math.min(7.5,x));
+
+  this.el.setAttribute("position",`${safeX} 0 ${z}`);
+  this.el.setAttribute("rotation",`0 ${this.heading} 0`);
+
+  // Wheel animation
+  const spin=this.speed*dt*140;
+
+  ["fl","fr","rl","rr"].forEach((id,index)=>{
+
+   const wheel=document.getElementById(id);
+   const rot=wheel.getAttribute("rotation");
+
+   const y=index<2?this.steer:0;
+
+   wheel.setAttribute(
+    "rotation",
+    `${rot.x+spin} ${y} 90`
+   );
+
+  });
+
+  // Dashboard
+  const kmh=Math.round(Math.abs(this.speed)*3.6);
+
+  document.getElementById("speed").textContent=kmh;
+
+  const rpm=Math.round(
+   850+Math.min(6500,Math.abs(this.speed)*180)
+  );
+
+  document.getElementById("rpm").textContent=rpm;
+
+  document.getElementById("status").textContent=
+   brake?"BRAKING":throttle?"DRIVING":"COASTING";
+
+ }
+
+});
+
+</script>
+</body>
+</html>
